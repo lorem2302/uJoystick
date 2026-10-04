@@ -111,6 +111,16 @@ private: // Configuration variables
 
     std::vector<AxisCalibration_t> m_axisCalibration;
     
+    float m_last_roll = 0;
+    float m_last_pitch = 0;
+    float m_last_yaw = 0;
+    float m_last_throttle = 0;
+
+    uint16_t m_buttons = 0;
+    uint16_t m_buttons2 = 0;
+    uint16_t m_buttons_last = 0;
+    uint16_t m_buttons2_last = 0;
+    
 private: // Joystick variables
     bool m_rollPitchToggle = false;
     //bool m_cameraTiltDown = false;

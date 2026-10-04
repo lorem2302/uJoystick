@@ -116,7 +116,7 @@ bool Joystick::OnNewMail(MOOSMSG_LIST &NewMail)
     bool   mstr  = msg.IsString();
 #endif
 
-      if (key == "ROLLPITCHTOGGLE")
+      if (key == "ROLL_PITCH_TOGGLE")
         m_rollPitchToggle = bval;
       /*
       else if (key == "CAMERATILTDOWN")
@@ -124,13 +124,13 @@ bool Joystick::OnNewMail(MOOSMSG_LIST &NewMail)
       else if (key == "CAMERATILTUP") 
         m_cameraTiltUp = bval;
       */
-      else if (key == "DEPTHHOLDMODE")
+      else if (key == "MODE_DEPTH_HOLD")
         m_depthHoldMode = bval;
       else if (key == "SHIFT")
         m_shift = bval;
-      else if (key == "MANUALMODE")
+      else if (key == "MODE_MANUAL")
         m_manualMode = bval;
-      else if (key == "STABILIZEMODE")
+      else if (key == "MODE_STABILIZE")
         m_stabilizeMode = bval;
       /*
       else if (key == "INCREASEGAIN")
@@ -150,7 +150,7 @@ bool Joystick::OnNewMail(MOOSMSG_LIST &NewMail)
       else if (key == "TRIMROLLRIGHT")
         m_trimRollRight = bval;
       */
-      else if (key == "CAMERATILTCENTER")
+      else if (key == "MOUNT_CENTER")
         m_cameraTiltCenter = bval;
       else if (key == "TOGGLEINPUTHOLD")
         m_toggleInputHold = bval;
@@ -225,6 +225,14 @@ bool Joystick::OnStartUp()
   AppCastingMOOSApp::OnStartUp();
   
     // aprire la comunicazione
+  
+  /* 
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) < 0) {
+      std::cout << "SDL_Init failed: " << SDL_GetError() << std::endl;
+      return false;   // oppure abort init MOOS
+      }
+  */
+      
   if (SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
       std::cerr << "SDL Init failed: " << SDL_GetError() << std::endl;
       return false;
@@ -235,7 +243,19 @@ bool Joystick::OnStartUp()
       return false;
   }
 
-  m_jsIndex = 0;
+  //m_jsIndex = 0;
+  
+  m_jsIndex = -1;
+
+  for (int i = 0; i < SDL_NumJoysticks(); i++) {
+       if (SDL_IsGameController(i)) {
+           m_jsIndex = i;
+           break;
+           }
+       }
+
+if (m_jsIndex == -1)
+    m_jsIndex = 0;
 
   if (SDL_IsGameController(m_jsIndex) == SDL_TRUE) {
       m_gameController = SDL_GameControllerOpen(m_jsIndex); //SDL_GameController
@@ -591,6 +611,12 @@ bool Joystick::OnStartUp()
       reportUnhandledConfigWarning(orig);
   }
   
+  /*
+  for (int i=0; i<16; i++) {
+  	Notify("PARAM_REQUEST_LIST",i);
+  }
+  */
+
   registerVariables();	
   return(true);
 }
@@ -601,12 +627,12 @@ bool Joystick::OnStartUp()
 void Joystick::registerVariables()
 {
   AppCastingMOOSApp::RegisterVariables();
-  Register("RollPitchToggle", 0);
-  Register("DepthHoldMode", 0);
-  Register("Shift", 0);
-  Register("ManualMode", 0);
-  Register("StabilizeMode", 0);
-  Register("CameraTiltCenter", 0);
+  Register("roll_pitch_toggle", 0);
+  Register("mode_depth_hold", 0);
+  Register("shift", 0);
+  Register("mode_manual", 0);
+  Register("mode_stabilize", 0);
+  Register("mount_center", 0);
   Register("ToggleInputHold", 0);
   
 }

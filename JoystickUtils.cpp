@@ -9,6 +9,8 @@
 #include <functional>
 #include "Joystick.h"
 #include "JoystickUtils.h"
+#include <nlohmann/json.hpp>
+using json = nlohmann::json;
 
 namespace {
 static constexpr const char* _buttonActionNone = "_buttonActionNone";
@@ -188,27 +190,54 @@ void Joystick::_handleAxis()
 
         now = SDL_GetPerformanceCounter();
         last = now;
+        json msg;
         
-        if (m_axisCalibration[m_axisMap[Joystick::rollFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::rollFunction]].flag == true)
+        if (m_axisCalibration[m_axisMap[Joystick::rollFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::rollFunction]].flag == true) {
           Notify(m_axisCalibration[m_axisMap[Joystick::rollFunction]].function2, roll);
-        else 
+          msg[m_axisCalibration[m_axisMap[Joystick::rollFunction]].function2] = roll;
+          }
+        else {
           Notify("ROLL", roll);
+          msg["ROLL"] = roll;
+          }
         
-        if (m_axisCalibration[m_axisMap[Joystick::pitchFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::pitchFunction]].flag == true)
+        if (m_axisCalibration[m_axisMap[Joystick::pitchFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::pitchFunction]].flag == true) {
           Notify(m_axisCalibration[m_axisMap[Joystick::pitchFunction]].function2, pitch);
-        else
+          msg[m_axisCalibration[m_axisMap[Joystick::pitchFunction]].function2] = pitch;
+          }
+        else {
           Notify("PITCH", pitch);
+          msg["PITCH"] = pitch; 
+          }
         
-        if (m_axisCalibration[m_axisMap[Joystick::yawFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::yawFunction]].flag == true)
+        if (m_axisCalibration[m_axisMap[Joystick::yawFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::yawFunction]].flag == true) {
           Notify(m_axisCalibration[m_axisMap[Joystick::yawFunction]].function2, yaw);
-        else
+          msg[m_axisCalibration[m_axisMap[Joystick::yawFunction]].function2] = yaw;
+          }
+        else {
           Notify("YAW", yaw);
+          msg["YAW"] = yaw;
+          }
         
-        if (m_axisCalibration[m_axisMap[Joystick::throttleFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::throttleFunction]].flag == true)
+        if (m_axisCalibration[m_axisMap[Joystick::throttleFunction]].flag != nullptr && *m_axisCalibration[m_axisMap[Joystick::throttleFunction]].flag == true) {
           Notify(m_axisCalibration[m_axisMap[Joystick::throttleFunction]].function2, throttle);
-        else
+          msg[m_axisCalibration[m_axisMap[Joystick::throttleFunction]].function2] = throttle;
+          }
+        else {
           Notify("THROTTLE", throttle);
+          msg["THROTTLE"] = throttle;
+          }
 
+        // Always publish, even if unchanged: ArduSub's RC override expires after
+        // _OVERRIDE_TIME (default 3s) without a fresh MANUAL_CONTROL message, so
+        // holding a stick steady must keep refreshing it, not just on value change.
+        Notify("MANUAL_CONTROL", msg.dump());
+        // No longer needed now that publishing is unconditional (kept for reference):
+        // m_last_roll = roll;
+        // m_last_pitch = pitch;
+        // m_last_yaw = yaw;
+        // m_last_throttle = throttle;
+        
         //const uint16_t lowButtons = static_cast<uint16_t>(buttonPressedBits & 0xFFFF); //a partire dai LSB
         //const uint16_t highButtons = static_cast<uint16_t>((buttonPressedBits >> 16) & 0xFFFF); //prende i bit 16-31 e fa operazione di AND bit a bit con 1111 1111 .... 1111
 
@@ -312,17 +341,18 @@ void Joystick::_handleButtons()
         //-- Process button press/release
         const int buttonDelay = static_cast<int>(1000.0 / m_buttonFreq); //ogni quanto ripeto azione mentre il bottone è premuto
         Uint64 start = SDL_GetPerformanceCounter();
+        json msg;
 
         for (int buttonIndex = 0; buttonIndex < (m_numButtons + 4*m_numHats); buttonIndex++) {
-            if (_assignedButtonActions[buttonIndex].assigned == false) { //vettore con associata una funzione per ogni tasto
+            if (_assignedButtonActions[buttonIndex].assigned == false) { //vettore con associata una funzione per ogni tasto, buttonIndex corrisponde al numero fornito nel file .moos
                 continue;
             }
             auto& assignedAction = _assignedButtonActions[buttonIndex]; //da JoystickConfig.cpp -> _loadButtonSettings
             //std::string buttonAction = assignedAction.actionName;
             std::string buttonAction;
 
-            if (assignedAction.action2 != nullptr)
-                buttonAction = *assignedAction.action2 ? assignedAction.actionName2 : assignedAction.actionName; //se al tasto non è assegnata alcuna funzione, non fare niente
+            if (assignedAction.action2 != nullptr) //se al tasto è assegnata una funzione 2
+                buttonAction = *assignedAction.action2 ? assignedAction.actionName2 : assignedAction.actionName; //in base al valore di action2 decidi quale azione eseguire
             else
                 buttonAction = assignedAction.actionName;
             
@@ -343,15 +373,27 @@ void Joystick::_handleButtons()
                     if (buttonEventState == ButtonEventDownTransition) { //azione per cui non è previsto che il bottone possa rimanere premuto
                         // (Check for multi-button action)
                         _executeButtonAction(buttonAction, ButtonEventDownTransition);
-                        return;
                     }
                 }
+                if (buttonIndex < 16)
+				    m_buttons |= (1 << buttonIndex);
+                else if (buttonIndex >= 16)
+                    m_buttons2 |= (1 << buttonIndex);
             }
             else if (buttonEventState == ButtonEventUpTransition) {
                 _executeButtonAction(buttonAction, ButtonEventUpTransition);
-                return;
+                if (buttonIndex < 16)
+				    m_buttons &= ~(1 << buttonIndex); //tilde di 'negazione', metto in posizione corretta il bit da 'spegnere' e poi inverto, es. 00010 -> 11101
+                else if (buttonIndex >= 16)
+                    m_buttons2 &= ~(1 << buttonIndex);
             }
         }
+        msg["BUTTONS"] = m_buttons;
+        msg["BUTTONS2"] = m_buttons2;
+        if (m_buttons != m_buttons_last || m_buttons2 != m_buttons2_last)
+            Notify("BUTTONS", msg.dump());
+        m_buttons_last = m_buttons;
+        m_buttons2_last = m_buttons2;
     }
 }
 
@@ -446,8 +488,8 @@ void Joystick::_executeButtonAction(const std::string& action, ButtonEvent_t but
     };
     //array di ActionInfo, per righe:
     auto actionInfo = std::to_array<ActionInfo>({
-        { _buttonActionArm,                     ButtonEventDownTransition,  [this]() { Notify("setArmed", true); } }, //this: istanza della classe a cui si sta lavorando
-        { _buttonActionDisarm,                  ButtonEventDownTransition,  [this]() { Notify("setArmed", false); } },
+        { _buttonActionArm,                     ButtonEventDownTransition,  [this]() { Notify("arm", true); } }, //this: istanza della classe a cui si sta lavorando
+        { _buttonActionDisarm,                  ButtonEventDownTransition,  [this]() { Notify("disarm", false); } },
         //{ _buttonActionToggleArm,               ButtonEventDownTransition,  [this, vehicle]() { emit setArmed(!vehicle->armed()); } },
         { _buttonActionVTOLFixedWing,           ButtonEventDownTransition,  [this]() { Notify("setVtolInFwdFlight", true); } },
         { _buttonActionVTOLMultiRotor,          ButtonEventDownTransition,  [this]() { Notify("setVtolInFwdFlight", false); } },
@@ -487,33 +529,33 @@ void Joystick::_executeButtonAction(const std::string& action, ButtonEvent_t but
         { _buttonActionMotorInterlockEnable,    ButtonEventDownTransition,  [this]() { Notify("motorInterlock", true); } },
         { _buttonActionMotorInterlockDisable,   ButtonEventDownTransition,  [this]() { Notify("motorInterlock", false); } },
         // BlueROV2
-        { _buttonRollPitchToggle,               ButtonEventDownTransition,  [this]() { Notify("RollPitchToggle", !m_rollPitchToggle); } },
-        { _buttonCameraTiltDown,                ButtonEventDownTransition,  [this]() { Notify("CameraTiltDown", true); } },
-        { _buttonCameraTiltDown,                ButtonEventUpTransition,    [this]() { Notify("CameraTiltDown", false); } },
-        { _buttonCameraTiltUp,                  ButtonEventDownTransition,  [this]() { Notify("CameraTiltUp", true); } },
-        { _buttonCameraTiltUp,                  ButtonEventUpTransition,    [this]() { Notify("CameraTiltUp", false); } },
-        { _buttonDepthHoldMode,                 ButtonEventDownTransition,  [this]() { Notify("DepthHoldMode", !m_depthHoldMode); } },
-        { _buttonShift,                         ButtonEventDownTransition,  [this]() { Notify("Shift", !m_shift); } },
-        { _buttonManualMode,                    ButtonEventDownTransition,  [this]() { Notify("ManualMode", !m_manualMode); } },
-        { _buttonStabilizeMode,                 ButtonEventDownTransition,  [this]() { Notify("StabilizeMode", !m_stabilizeMode); } },
-        { _buttonIncreaseGain,                  ButtonEventDownTransition,  [this]() { Notify("IncreaseGain", true); } },
-        { _buttonIncreaseGain,                  ButtonEventUpTransition,    [this]() { Notify("IncreaseGain", false); } },
-        { _buttonLightsBrighter,                ButtonEventDownTransition,  [this]() { Notify("LightsBrighter", true); } },
-        { _buttonLightsBrighter,                ButtonEventUpTransition,    [this]() { Notify("LightsBrighter", false); } },
-        { _buttonLightsDimmer,                  ButtonEventDownTransition,  [this]() { Notify("LightsDimmer", true); } },
-        { _buttonLightsDimmer,                  ButtonEventUpTransition,    [this]() { Notify("LightsDimmer", false); } },
-        { _buttonDecreaseGain,                  ButtonEventDownTransition,  [this]() { Notify("DecreaseGain", true); } },
-        { _buttonDecreaseGain,                  ButtonEventUpTransition,    [this]() { Notify("DecreaseGain", false); } },
-        { _buttonTrimPitchForward,              ButtonEventDownTransition,  [this]() { Notify("TrimPitchForward", true); } },
-        { _buttonTrimPitchForward,              ButtonEventUpTransition,    [this]() { Notify("TrimPitchForward", false); } },
-        { _buttonTrimPitchBackward,             ButtonEventDownTransition,  [this]() { Notify("TrimPitchBackward", true); } },
-        { _buttonTrimPitchBackward,             ButtonEventUpTransition,    [this]() { Notify("TrimPitchBackward", false); } },
-        { _buttonTrimRollLeft,                  ButtonEventDownTransition,  [this]() { Notify("TrimRollLeft", true); } },
-        { _buttonTrimRollLeft,                  ButtonEventUpTransition,    [this]() { Notify("TrimRollLeft", false); } },
-        { _buttonTrimRollRight,                 ButtonEventDownTransition,  [this]() { Notify("TrimRollRight", true); } },
-        { _buttonTrimRollRight,                 ButtonEventUpTransition,    [this]() { Notify("TrimRollRight", false); } },
+        { _buttonRollPitchToggle,               ButtonEventDownTransition,  [this]() { Notify("roll_pitch_toggle", !m_rollPitchToggle); } },
+        { _buttonCameraTiltDown,                ButtonEventDownTransition,  [this]() { Notify("mount_tilt_down", true); } },
+        { _buttonCameraTiltDown,                ButtonEventUpTransition,    [this]() { Notify("mount_tilt_down", false); } },
+        { _buttonCameraTiltUp,                  ButtonEventDownTransition,  [this]() { Notify("mount_tilt_up", true); } },
+        { _buttonCameraTiltUp,                  ButtonEventUpTransition,    [this]() { Notify("mount_tilt_up", false); } },
+        { _buttonDepthHoldMode,                 ButtonEventDownTransition,  [this]() { Notify("mode_depth_hold", !m_depthHoldMode); } },
+        { _buttonShift,                         ButtonEventDownTransition,  [this]() { Notify("shift", !m_shift); } },
+        { _buttonManualMode,                    ButtonEventDownTransition,  [this]() { Notify("mode_manual", !m_manualMode); } },
+        { _buttonStabilizeMode,                 ButtonEventDownTransition,  [this]() { Notify("mode_stabilize", !m_stabilizeMode); } },
+        { _buttonIncreaseGain,                  ButtonEventDownTransition,  [this]() { Notify("gain_inc", true); } },
+        { _buttonIncreaseGain,                  ButtonEventUpTransition,    [this]() { Notify("gain_inc", false); } },
+        { _buttonLightsBrighter,                ButtonEventDownTransition,  [this]() { Notify("lights1_brighter", true); } },
+        { _buttonLightsBrighter,                ButtonEventUpTransition,    [this]() { Notify("lights1_brighter", false); } },
+        { _buttonLightsDimmer,                  ButtonEventDownTransition,  [this]() { Notify("lights1_dimmer", true); } },
+        { _buttonLightsDimmer,                  ButtonEventUpTransition,    [this]() { Notify("lights1_dimmer", false); } },
+        { _buttonDecreaseGain,                  ButtonEventDownTransition,  [this]() { Notify("gain_dec", true); } },
+        { _buttonDecreaseGain,                  ButtonEventUpTransition,    [this]() { Notify("gain_dec", false); } },
+        { _buttonTrimPitchForward,              ButtonEventDownTransition,  [this]() { Notify("trim_pitch_inc", true); } },
+        { _buttonTrimPitchForward,              ButtonEventUpTransition,    [this]() { Notify("trim_pitch_inc", false); } },
+        { _buttonTrimPitchBackward,             ButtonEventDownTransition,  [this]() { Notify("trim_pitch_dec", true); } },
+        { _buttonTrimPitchBackward,             ButtonEventUpTransition,    [this]() { Notify("trim_pitch_dec", false); } },
+        { _buttonTrimRollLeft,                  ButtonEventDownTransition,  [this]() { Notify("trim_roll_dec", true); } },
+        { _buttonTrimRollLeft,                  ButtonEventUpTransition,    [this]() { Notify("trim_roll_dec", false); } },
+        { _buttonTrimRollRight,                 ButtonEventDownTransition,  [this]() { Notify("trim_roll_inc", true); } },
+        { _buttonTrimRollRight,                 ButtonEventUpTransition,    [this]() { Notify("trim_roll_inc", false); } },
         { _buttonToggleInputHold,               ButtonEventDownTransition,  [this]() { Notify("ToggleInputHold", !m_toggleInputHold); } },
-        { _buttonCameraTiltCenter,              ButtonEventDownTransition,  [this]() { Notify("CameraTiltCenter", !m_cameraTiltCenter); } },
+        { _buttonCameraTiltCenter,              ButtonEventDownTransition,  [this]() { Notify("mount_center", !m_cameraTiltCenter); } },
         });
 
     // Now look for an action match
