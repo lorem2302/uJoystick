@@ -58,6 +58,8 @@ static constexpr const char* _buttonTrimRollLeft = "_buttonTrimRollLeft";
 static constexpr const char* _buttonTrimRollRight = "_buttonTrimRollRight";
 static constexpr const char* _buttonCameraTiltCenter = "_buttonCameraTiltCenter";
 static constexpr const char* _buttonToggleInputHold = "_buttonToggleInputHold";
+// Iniziativa mista (16/11/2026): accetta la proposta di pSharedAutonomy (SA_PROPOSTA)
+static constexpr const char* _buttonAccept = "_buttonAccept";
 }
 
 /*
@@ -556,6 +558,7 @@ void Joystick::_executeButtonAction(const std::string& action, ButtonEvent_t but
         { _buttonTrimRollRight,                 ButtonEventUpTransition,    [this]() { Notify("trim_roll_inc", false); } },
         { _buttonToggleInputHold,               ButtonEventDownTransition,  [this]() { Notify("ToggleInputHold", !m_toggleInputHold); } },
         { _buttonCameraTiltCenter,              ButtonEventDownTransition,  [this]() { Notify("mount_center", !m_cameraTiltCenter); } },
+        { _buttonAccept,                        ButtonEventDownTransition,  [this]() { Notify("JOY_ACCEPT", "true"); } },
         });
 
     // Now look for an action match
