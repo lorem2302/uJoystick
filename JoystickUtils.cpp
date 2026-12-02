@@ -58,7 +58,7 @@ static constexpr const char* _buttonTrimRollLeft = "_buttonTrimRollLeft";
 static constexpr const char* _buttonTrimRollRight = "_buttonTrimRollRight";
 static constexpr const char* _buttonCameraTiltCenter = "_buttonCameraTiltCenter";
 static constexpr const char* _buttonToggleInputHold = "_buttonToggleInputHold";
-// Iniziativa mista (16/11/2026): accetta la proposta di pSharedAutonomy (SA_PROPOSTA)
+// accetta la proposta di pSharedAutonomy (SA_PROPOSTA)
 static constexpr const char* _buttonAccept = "_buttonAccept";
 }
 
@@ -230,11 +230,11 @@ void Joystick::_handleAxis()
           msg["THROTTLE"] = throttle;
           }
 
-        // Always publish, even if unchanged: ArduSub's RC override expires after
-        // _OVERRIDE_TIME (default 3s) without a fresh MANUAL_CONTROL message, so
-        // holding a stick steady must keep refreshing it, not just on value change.
+        // pubblico sempre, anche se non cambia: l'RC override di ArduSub scade dopo
+        // _OVERRIDE_TIME (3 s di default) senza un MANUAL_CONTROL nuovo, quindi
+        // anche con lo stick fermo bisogna continuare a mandarlo
         Notify("MANUAL_CONTROL", msg.dump());
-        // No longer needed now that publishing is unconditional (kept for reference):
+        // non serve più ora che pubblico sempre (lo lascio per riferimento):
         // m_last_roll = roll;
         // m_last_pitch = pitch;
         // m_last_yaw = yaw;
